@@ -1,0 +1,429 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+# Consumer Website Design System Guide
+
+## Overview
+
+This design system provides standardized components, presets, and utilities for consistent UI development across the consumer website. It focuses on practical implementation without complex tooling or extensive documentation.
+
+## Core Design Tokens
+
+### Brand Colors
+```jsx
+aether: {
+  purple: '#7F00FF',
+  magenta: '#E100FF',
+  cyan: '#00C9FF',
+  blue: '#0066FF',
+}
+```
+
+### Typography Scales
+- Heading scales: 1-6 levels
+- Text variants: body, lead, small
+- Font family: Inter
+
+## Component Presets
+
+### Button System
+
+```jsx
+// components/ui/brand-button.jsx
+import { Button } from "./button";
+import { cn } from "@/lib/utils";
+
+// Checkout Button
+export function CheckoutButton({ className, ...props }) {
+  return (
+    <Button 
+      className={cn("bg-aether-blue text-white hover:bg-aether-blue/90 px-6 py-3 rounded-md", className)}
+      {...props}
+    />
+  );
+}
+
+// Brand Button (Purple)
+export function BrandButton({ className, ...props }) {
+  return (
+    <Button 
+      className={cn("bg-aether-purple text-white hover:bg-aether-purple/90 px-4 py-2 rounded-md", className)}
+      {...props}
+    />
+  );
+}
+
+// CTA Button (with glow effect)
+export function CtaButton({ className, ...props }) {
+  return (
+    <Button 
+      className={cn("bg-aether-blue text-white hover:bg-aether-blue/90 rounded-full px-8 py-3 shadow-lg shadow-aether-blue/20 hover:shadow-xl hover:shadow-aether-blue/40 btn-glow", className)}
+      {...props}
+    />
+  );
+}
+
+// Secondary Button
+export function SecondaryButton({ className, ...props }) {
+  return (
+    <Button 
+      variant="outline"
+      className={cn("border-aether-purple text-aether-purple hover:bg-aether-purple/10", className)}
+      {...props}
+    />
+  );
+}
+
+// Usage examples:
+// <CheckoutButton>Complete Purchase</CheckoutButton>
+// <BrandButton>Learn More</BrandButton>
+// <CtaButton>Get Started</CtaButton>
+// <SecondaryButton>Cancel</SecondaryButton>
+```
+
+### Typography System
+
+```jsx
+// components/ui/text.jsx
+import { cn } from "@/lib/utils";
+
+export function Heading({ level = 1, className, children, ...props }) {
+  const Tag = `h${level}` as keyof JSX.IntrinsicElements;
+  
+  const styles = {
+    1: "text-4xl md:text-5xl lg:text-6xl font-bold",
+    2: "text-3xl md:text-4xl font-bold",
+    3: "text-2xl md:text-3xl font-semibold",
+    4: "text-xl font-semibold",
+    5: "text-lg font-medium",
+    6: "text-base font-medium",
+  }[level];
+  
+  return (
+    <Tag className={cn(styles, className)} {...props}>
+      {children}
+    </Tag>
+  );
+}
+
+export function Text({ variant = "body", className, children, ...props }) {
+  const styles = {
+    body: "text-base text-gray-600",
+    lead: "text-lg text-gray-700",
+    small: "text-sm text-gray-500",
+  }[variant];
+  
+  return (
+    <p className={cn(styles, className)} {...props}>
+      {children}
+    </p>
+  );
+}
+
+// Usage examples:
+// <Heading level={2}>Features</Heading>
+// <Text variant="lead">Our platform provides...</Text>
+// <Text variant="small">Terms apply</Text>
+```
+
+### Form Components
+
+```jsx
+// components/ui/form-components.jsx
+import { Input } from "./input";
+import { Label } from "./label";
+import { cn } from "@/lib/utils";
+
+export function FormField({ 
+  label, 
+  name, 
+  className,
+  labelClassName,
+  inputClassName,
+  ...props 
+}) {
+  return (
+    <div className={cn("space-y-2", className)}>
+      <Label 
+        htmlFor={name} 
+        className={cn("text-sm font-medium", labelClassName)}
+      >
+        {label}
+      </Label>
+      <Input 
+        id={name}
+        name={name}
+        className={cn("w-full", inputClassName)}
+        {...props}
+      />
+    </div>
+  );
+}
+
+// Usage example:
+// <FormField 
+//   label="Email Address" 
+//   name="email" 
+//   type="email" 
+//   placeholder="Enter your email" 
+// />
+```
+
+## Layout Components
+
+```jsx
+// components/ui/layout.jsx
+import { cn } from "@/lib/utils";
+
+export function Container({ className, children, ...props }) {
+  return (
+    <div 
+      className={cn("max-w-6xl mx-auto px-4 sm:px-6 lg:px-8", className)} 
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function Section({ className, children, ...props }) {
+  return (
+    <section 
+      className={cn("py-12 md:py-16 lg:py-20", className)} 
+      {...props}
+    >
+      {children}
+    </section>
+  );
+}
+
+export function Grid({ columns = 2, gap = "default", className, children, ...props }) {
+  const gapStyles = {
+    small: "gap-4",
+    default: "gap-6",
+    large: "gap-8",
+  }[gap];
+  
+  const columnStyles = {
+    1: "grid-cols-1",
+    2: "grid-cols-1 md:grid-cols-2",
+    3: "grid-cols-1 md:grid-cols-3",
+    4: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4",
+  }[columns];
+  
+  return (
+    <div 
+      className={cn("grid", columnStyles, gapStyles, className)} 
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
+
+// Usage examples:
+// <Container>
+//   <Section>
+//     <Grid columns={3} gap="large">
+//       {/* Content */}
+//     </Grid>
+//   </Section>
+// </Container>
+```
+
+## Card Components
+
+```jsx
+// components/ui/card-variants.jsx
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./card";
+import { cn } from "@/lib/utils";
+
+export function FeatureCard({ 
+  title, 
+  description, 
+  icon: Icon, 
+  className, 
+  ...props 
+}) {
+  return (
+    <Card className={cn("hover:shadow-lg transition-all duration-300 h-full hover-lift", className)} {...props}>
+      <CardHeader>
+        {Icon && <div className="h-12 w-12 rounded-full bg-aether-purple/10 text-aether-purple flex items-center justify-center mb-3">
+          <Icon className="h-6 w-6" />
+        </div>}
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <CardDescription>{description}</CardDescription>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function PricingCard({ 
+  title, 
+  price, 
+  description, 
+  features, 
+  buttonText = "Get Started", 
+  popular = false,
+  className, 
+  ...props 
+}) {
+  return (
+    <Card className={cn(
+      "relative border", 
+      popular ? "border-aether-purple shadow-lg" : "border-gray-200",
+      "hover:shadow-xl transition-all duration-300",
+      className
+    )} {...props}>
+      {popular && (
+        <div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/4 bg-aether-purple text-white text-xs px-3 py-1 rounded-full">
+          Popular
+        </div>
+      )}
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <div className="text-3xl font-bold mt-2">{price}</div>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-2">
+          {features.map((feature, i) => (
+            <li key={i} className="flex items-start gap-2">
+              <svg className="h-5 w-5 text-green-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              <span>{feature}</span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+      <CardFooter>
+        <BrandButton className="w-full">
+          {buttonText}
+        </BrandButton>
+      </CardFooter>
+    </Card>
+  );
+}
+
+// Usage examples:
+// <FeatureCard
+//   title="Instant Screening"
+//   description="Auto-approve or deny renters in seconds."
+//   icon={ShieldIcon}
+// />
+// 
+// <PricingCard
+//   title="Pro Plan"
+//   price="$49/mo"
+//   description="Perfect for growing businesses"
+//   features={["Feature 1", "Feature 2", "Feature 3"]}
+//   popular={true}
+// />
+```
+
+## Animation Utilities
+
+The design system includes several animation utilities defined in globals.css:
+
+```
+- animate-fade-in: Fade in from below
+- animate-float: Gentle floating animation
+- hover-lift: Subtle lift effect on hover
+- btn-glow: Glow effect for buttons
+- reveal-up/reveal-left/reveal-right: Reveal animations on scroll
+```
+
+## Implementation Strategy
+
+1. **Start with high-value components** (buttons, typography, cards)
+2. **Use wrapper components** to maintain consistent styling
+3. **Leverage Tailwind's utility classes** for common patterns
+4. **Focus on solving immediate pain points** (e.g., checkout buttons)
+
+## Maintainability Guidelines
+
+1. **Use the `cn()` utility** for merging Tailwind classes
+2. **Allow className overrides** for component flexibility
+3. **Create semantic component names** that reflect their purpose
+4. **Keep components focused on a single responsibility**
+5. **Document usage patterns with comments**
+
+## Color System Usage Guide
+
+### Primary Colors
+- `aether-blue` (#0066FF): Use for primary actions, links, and key highlights
+- `aether-purple` (#7F00FF): Use for brand elements, accents, and secondary actions
+- `aether-magenta` (#E100FF): Use for gradient effects and special highlights
+- `aether-cyan` (#00C9FF): Use for tertiary elements and gradient effects
+
+### Semantic Usage
+- **Primary Actions**: aether-blue
+- **Brand Elements**: aether-purple
+- **Decorative Elements**: aether-cyan, aether-magenta
+- **Destructive Actions**: Use the destructive variant for delete/remove actions
+
+## Typography Usage Guide
+
+### Heading Usage
+- H1: Main page titles, hero sections
+- H2: Major section headings
+- H3: Subsection headings
+- H4-H6: Component headings and nested content
+
+### Text Variants
+- `lead`: Introductory paragraphs, feature highlights
+- `body`: Standard paragraphs and content
+- `small`: Supplementary information, captions, footnotes
+
+## Implementation Examples
+
+Here are examples of how these components can be implemented in different sections:
+
+### Landing Page Hero
+```jsx
+<Section className="bg-gradient-to-b from-gray-900 to-gray-800 text-white">
+  <Container>
+    <div className="text-center max-w-3xl mx-auto">
+      <Heading level={1}>Your Fleet. Your Prices. Your Platform.</Heading>
+      <Text variant="lead" className="text-gray-200 mt-4 mb-8">
+        Run your rental business on your terms — not a marketplace's.
+      </Text>
+      <div className="flex flex-col sm:flex-row justify-center gap-4">
+        <CtaButton>Get Started</CtaButton>
+        <SecondaryButton className="border-white text-white hover:bg-white/10">
+          Watch Demo
+        </SecondaryButton>
+      </div>
+    </div>
+  </Container>
+</Section>
+```
+
+### Checkout Flow
+```jsx
+<div className="border border-gray-200 rounded-lg p-6 max-w-md mx-auto">
+  <Heading level={3} className="mb-6">Complete Your Order</Heading>
+  <FormField
+    label="Email Address"
+    name="email"
+    type="email"
+    placeholder="you@example.com"
+    className="mb-4"
+  />
+  <FormField
+    label="Card Information"
+    name="card"
+    placeholder="1234 1234 1234 1234"
+    className="mb-6"
+  />
+  <CheckoutButton className="w-full">Pay $49.00</CheckoutButton>
+  <Text variant="small" className="text-center mt-4">
+    Your payment is secure and encrypted
+  </Text>
+</div>
+```

@@ -1,0 +1,186 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+# Authentication Flow Documentation
+
+## Overview
+The application implements a token-based authentication system with multiple layers of protection to ensure reliable auth state persistence across page reloads. Authentication state is stored in both the Zustand store and localStorage, with mechanisms to synchronize between them and ensure API requests always have access to auth tokens.
+
+## Authentication Flow
+
+### 1. User Authentication Process
+
+1. **Initial Login**:
+   - User enters mobile number on the login screen
+   - System sends an OTP (One-Time Password) to the user's mobile
+   - User enters the OTP for verification
+   - Upon successful verification, an auth token is received
+
+2. **Auth Token Storage**:
+   - The auth token is stored in:
+     - Zustand store state (`authKey`)
+     - Persisted to localStorage via Zustand's persist middleware
+     - A cookie is set for middleware access (temporary solution)
+
+3. **Session Persistence**:
+   - Authentication persists across page reloads through localStorage
+   - When the app loads, the Zustand store hydrates from localStorage
+   - API requests can access the token even before hydration completes
+
+### 2. Token Access Mechanism
+
+The application implements a multi-layered approach to retrieve auth tokens:
+
+1. **Immediate Token Access (Pre-mount)**:
+   - A token getter is registered immediately when the script loads
+   - This accesses localStorage directly before any components mount
+   - Ensures API requests have access to auth token from the earliest moment
+
+2. **Component-Based Token Access**:
+   - `ApiAuthConnector` component connects Zustand state to API client
+   - Updates the token getter function when auth state changes
+   - Implements a fallback mechanism for accessing tokens
+
+3. **Request-Time Token Access**:
+   - API requests check for token in this order:
+     1. From the registered Zustand token getter
+     2. Directly from localStorage as fallback
+   - This ensures requests include auth headers even during hydration
+
+### 3. Protected Routes Implementation
+
+1. **Route Protection Logic**:
+   - `useAuthProtected` hook guards protected routes
+   - Implements a two-phase authentication check:
+     - Initial direct localStorage check on first render
+     - Subsequent checks using Zustand store after hydration
+
+2. **Redirection Behavior**:
+   - Unauthenticated users attempting to access protected routes are redirected to login
+   - Authenticated users attempting to access login/signup pages are redirected to home
+   - Special mechanisms prevent incorrect redirects during initial load/hydration phase
+
+3. **Auth State Synchronization**:
+   - Auth state is synchronized between localStorage, Zustand, and cookies
+   - Cross-tab synchronization ensures consistent auth state across browser tabs
+
+### 4. API Authentication Pattern
+
+1. **Request Interceptor**:
+   - Every API request passes through the request interceptor
+   - Interceptor adds the auth token as Bearer token in Authorization header
+   - Includes fallback mechanisms for token retrieval
+
+2. **Token Getter Registration**:
+   - API client uses a decoupled token getter function
+   - This function is registered by the auth system
+   - Prevents direct dependencies between API client and auth store
+
+3. **Error Handling**:
+   - 401 Unauthorized responses trigger appropriate UI feedback
+   - Auth errors include clear messaging about required authentication
+
+## Technical Implementation Details
+
+### Authentication State Management
+
+```typescript
+// Auth state in Zustand store
+interface AuthState {
+  authKey: string | null        // The JWT or auth token
+  userId: string | null         // User identifier
+  isAuthenticated: boolean      // Auth status flag
+  otpRequestId: string | null   // For OTP verification flow
+  isLoading: boolean            // Loading state during hydration
+  error: string | null          // Auth-related errors
+  
+  // Actions (not shown: implementation)
+  setAuthData: (data: VerifyOtpResponse) => void
+  setOtpRequestId: (requestId: string) => void
+  setLoading: (isLoading: boolean) => void
+  setError: (error: string | null) => void
+  clearAuth: () => void
+}
+```
+
+### Token Retrieval Mechanism
+
+```typescript
+// Multi-layered token retrieval
+function getAuthToken(): string | null {
+  // 1. Try registered token getter (from Zustand)
+  const token = accessTokenGetter();
+  if (token) return token;
+  
+  // 2. Fallback to localStorage for early requests
+  if (typeof window !== 'undefined') {
+    try {
+      const persistedState = localStorage.getItem('ht-web-storage');
+      if (persistedState) {
+        const parsedState = JSON.parse(persistedState);
+        return parsedState?.state?.authKey || null;
+      }
+    } catch (error) {
+      console.error('Error in fallback token getter:', error);
+    }
+  }
+  
+  return null;
+}
+```
+
+### Protected Route Implementation
+
+```typescript
+// Protected route pattern
+export function ProfilePage() {
+  // Protect this route - redirects to /login if not authenticated
+  useAuthProtected({ redirectUrl: '/login' });
+  
+  // Rest of component...
+}
+```
+
+## Security Considerations
+
+1. **Token Storage**:
+   - Currently uses localStorage for persistence
+   - Future improvement: Move to HTTP-only cookies for better security
+
+2. **Token Transmission**:
+   - Sent as Bearer token in Authorization header
+   - Always transmitted over HTTPS in production
+
+3. **Authentication Cookies**:
+   - Current implementation uses client-accessible cookies
+   - Marked for future replacement with HTTP-only cookies
+
+4. **CSRF Protection**:
+   - Future implementation will include CSRF tokens for POST/PUT/DELETE requests
+
+## Best Practices and Recommendations
+
+1. **Always use the authentication hooks** provided by the system:
+   - `useAuth()` for general auth state and operations
+   - `useAuthProtected()` for protecting routes
+
+2. **Avoid direct localStorage access** for auth state:
+   - The system handles localStorage/Zustand synchronization
+   - Direct access bypasses state management
+
+3. **Handle loading states** properly:
+   - Check `isLoading` flag before making auth-dependent decisions
+   - Show appropriate UI during authentication loading
+
+4. **Implement proper error handling**:
+   - Display user-friendly auth error messages
+   - Provide clear paths to recover from auth failures
+
+5. **Planned improvements**:
+   - Migration to HTTP-only cookies for token storage
+   - Implementation of refresh token mechanism
+   - Enhanced session management with expiration handling
+
+This documentation provides a comprehensive overview of the authentication flow in the application, from login to protected routes and API requests, highlighting the multi-layered approach used to ensure reliable authentication persistence.

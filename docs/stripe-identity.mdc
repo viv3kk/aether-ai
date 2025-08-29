@@ -1,0 +1,528 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+# User Onboarding Flow with Stripe Identity Verification
+
+## Overview
+This document outlines the implementation of a multi-step user onboarding flow in a Next.js + React application, specifically focusing on the integration of Stripe Identity Verification as a mandatory step in the host onboarding process. The flow uses a dedicated identity verification route to provide better user experience, clearer information architecture, and improved technical implementation.
+
+## Onboarding Flow Architecture
+
+### Route Structure
+- **User Info Route**: `/host/onboarding/user`
+- **Identity Verification Route**: `/host/onboarding/identity`
+- **Vehicle Info Route**: `/host/onboarding/vehicle`
+- **Payment Setup Route**: `/host/onboarding/payment`
+- **Return URL**: `http://localhost:3000/host/onboarding/identity` (post-verification)
+
+### Flow Steps Overview
+
+1. **User Information** - Collect/edit basic user details
+2. **Identity Verification Hub** - Dedicated page for Stripe identity verification
+3. **Vehicle Information** - (Optional for renters, required for hosts)
+4. **Payment Setup** - Configure payment methods (if required)
+
+## Step 1: User Information Collection
+
+### Route: `/host/onboarding/user`
+
+### Purpose
+Collect and validate basic user information required for the onboarding process.
+
+### Implementation Details
+
+#### Form Fields
+- **Name**: Text input (editable)
+- **Email**: Email input (editable)
+
+#### Data Handling
+- **No Pre-filling**: Form starts empty, user enters information manually
+- **Validation**: Client-side validation for required fields and email format
+- **State Management**: Local component state or form library (react-hook-form recommended)
+
+#### User Experience
+1. User navigates to `/host/onboarding/user`
+2. Sees clean form with name and email fields
+3. Enters their information
+4. Clicks "Proceed to Identity Verification" button
+5. Form validation occurs before proceeding
+6. **Navigation**: Redirects to `/host/onboarding/identity`
+
+#### Technical Requirements
+```typescript
+// Form data structure
+interface UserInfoForm {
+  name: string
+  email: string
+}
+
+// Validation schema (using Zod)
+const userInfoSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters'),
+  email: z.string().email('Please enter a valid email address')
+})
+
+// Navigation after successful form submission
+const handleFormSubmit = (data: UserInfoForm) => {
+  // Save user info (optional)
+  // Navigate to identity verification
+  router.push('/host/onboarding/identity')
+}
+```
+
+## Step 2: Identity Verification Hub
+
+### Route: `/host/onboarding/identity`
+
+### Purpose
+Provide a dedicated space for identity verification that educates users, handles the verification process, and manages all verification states including success, failure, and retry scenarios.
+
+### Page States
+The identity verification page handles multiple states based on user progress and verification status:
+
+```typescript
+type IdentityPageState = 
+  | 'explanation'     // Initial: explain what verification is
+  | 'initiating'      // Loading: creating verification session
+  | 'verifying'       // Active: Stripe modal is open
+  | 'processing'      // Waiting: Stripe is processing documents
+  | 'success'         // Complete: verification successful
+  | 'failed'          // Error: verification failed
+  | 'pending'         // Review: manual review required
+  | 'requires_action' // Additional steps needed
+```
+
+### State-Based Content Implementation
+
+#### 2.1 Explanation State (Initial)
+**Purpose**: Educate users about identity verification before they commit to the process.
+
+**Content Structure**:
+```typescript
+// Page content for explanation state
+const ExplanationContent = {
+  title: "Verify Your Identity",
+  subtitle: "Quick and secure verification to become a trusted host",
+  
+  benefits: [
+    "Build trust with potential guests",
+    "Comply with legal requirements", 
+    "Protect our community from fraud",
+    "Access all host features"
+  ],
+  
+  requirements: [
+    "Government-issued photo ID (driver's license, passport, or national ID)",
+    "2-3 minutes of your time",
+    "Good lighting for clear photos"
+  ],
+  
+  security: [
+    "Verification handled by Stripe, a trusted payment processor",
+    "Documents are encrypted and securely stored",
+    "We never see your full document details",
+    "You can request data deletion at any time"
+  ],
+  
+  cta: "Start Identity Verification"
+}
+```
+
+**User Experience**:
+1. User lands on `/host/onboarding/identity`
+2. Sees comprehensive explanation of verification process
+3. Understands what documents are needed
+4. Learns about data security and privacy
+5. Clicks "Start Identity Verification" when ready
+
+#### 2.2 Initiating State (Loading)
+**Purpose**: Provide feedback while creating the Stripe verification session.
+
+**Implementation**:
+```typescript
+const { 
+  createVerificationAsync, 
+  isCreatingVerification, 
+  verificationData,
+  verificationError 
+} = useStripeIdentity()
+
+const handleStartVerification = async () => {
+  try {
+    const result = await createVerificationAsync({
+      returnUrl: 'http://localhost:3000/host/onboarding/identity'
+    })
+    // Automatically launch Stripe modal
+    await initializeStripeVerification(result.clientSecret)
+  } catch (error) {
+    // Error handling - stay on same page with error message
+    setPageState('failed')
+  }
+}
+```
+
+**User Experience**:
+- Loading spinner with "Creating verification session..." message
+- Prevents multiple clicks during API call
+- Automatic transition to verification modal
+
+#### 2.3 Verifying State (Stripe Modal Active)
+**Purpose**: Handle the active Stripe verification process.
+
+**Stripe.js Integration**:
+```typescript
+const initializeStripeVerification = async (clientSecret: string) => {
+  const stripe = await loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
+  
+  const { error } = await stripe.verifyIdentity(clientSecret)
+  
+  if (error) {
+    // Handle verification error
+    setPageState('failed')
+    setErrorMessage(error.message)
+  } else {
+    // Verification completed - Stripe will redirect to return URL
+    setPageState('processing')
+  }
+}
+```
+
+**User Experience**:
+1. Stripe modal opens over the current page
+2. User follows Stripe's guided verification process:
+   - Document upload (government ID)
+   - Selfie capture for identity matching
+   - Real-time quality feedback
+   - Retry mechanism for poor quality images
+3. Modal closes automatically upon completion
+4. User returns to `/host/onboarding/identity`
+
+#### 2.4 Processing State (Awaiting Results)
+**Purpose**: Handle the period between verification submission and result availability.
+
+**Implementation**:
+```typescript
+// Check verification status on page load
+useEffect(() => {
+  const checkVerificationStatus = async () => {
+    // Fetch updated user profile to get verification status
+    const profile = await userService.getProfile()
+    
+    if (profile.isIdentityVerified === true) {
+      setPageState('success')
+    } else if (profile.isIdentityVerified === false) {
+      setPageState('failed')
+    } else {
+      setPageState('pending')
+    }
+  }
+  
+  checkVerificationStatus()
+}, [])
+```
+
+**User Experience**:
+- "Processing your verification..." message
+- Estimated processing time (usually immediate)
+- Automatic status updates
+- Option to continue later if processing takes time
+
+#### 2.5 Success State (Verification Complete)
+**Purpose**: Celebrate successful verification and guide user to next step.
+
+**Content Structure**:
+```typescript
+const SuccessContent = {
+  title: "Identity Verified Successfully! ✅",
+  message: "Your identity has been confirmed. You're now ready to list your vehicle.",
+  timestamp: profile.identityVerifiedAt,
+  nextSteps: [
+    "Add your vehicle information",
+    "Set your pricing and availability", 
+    "Start hosting and earning"
+  ],
+  cta: "Continue to Vehicle Information"
+}
+```
+
+**User Experience**:
+- Clear success message with checkmark
+- Verification timestamp for user records
+- Preview of next steps in onboarding
+- Prominent CTA to continue to vehicle information
+
+#### 2.6 Failed State (Verification Failed)
+**Purpose**: Handle verification failures with clear guidance and retry options.
+
+**Implementation**:
+```typescript
+const FailedContent = {
+  title: "Verification Could Not Be Completed",
+  reason: profile.identityVerificationFailedReason,
+  commonIssues: [
+    "Document image was unclear or blurry",
+    "Document type not supported",
+    "Information doesn't match",
+    "Technical issue during upload"
+  ],
+  solutions: [
+    "Ensure good lighting when taking photos",
+    "Use a supported document type",
+    "Double-check all information is visible",
+    "Try again with a different device"
+  ],
+  cta: "Try Verification Again"
+}
+```
+
+**User Experience**:
+- Clear explanation of what went wrong
+- Specific failure reason when available
+- Helpful tips for successful verification
+- Easy retry mechanism
+- Option to contact support if issues persist
+
+#### 2.7 Pending State (Manual Review)
+**Purpose**: Handle cases requiring manual review by Stripe.
+
+**Content Structure**:
+```typescript
+const PendingContent = {
+  title: "Verification Under Review",
+  message: "Your documents are being reviewed by our verification partner.",
+  timeline: "This usually takes 1-2 business days",
+  whatNext: [
+    "You'll receive an email when review is complete",
+    "You can continue with other onboarding steps",
+    "Some features may be limited until verification completes"
+  ],
+  cta: "Continue to Vehicle Information"
+}
+```
+
+### Technical Implementation
+
+#### State Management
+```typescript
+// Page state management
+const [pageState, setPageState] = useState<IdentityPageState>('explanation')
+const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
+// Determine initial state based on user profile
+useEffect(() => {
+  if (profile?.isIdentityVerified === true) {
+    setPageState('success')
+  } else if (profile?.isIdentityVerified === false) {
+    setPageState('failed')
+  } else if (profile?.identityVerificationFailedReason) {
+    setPageState('failed')
+  } else {
+    setPageState('explanation')
+  }
+}, [profile])
+```
+
+#### Component Structure
+```typescript
+const IdentityVerificationPage = () => {
+  const { profile } = useUser()
+  const stripeIdentity = useStripeIdentity()
+  const [pageState, setPageState] = useState<IdentityPageState>('explanation')
+
+  const renderContent = () => {
+    switch (pageState) {
+      case 'explanation':
+        return <ExplanationContent onStart={handleStartVerification} />
+      case 'initiating':
+        return <InitiatingContent />
+      case 'processing':
+        return <ProcessingContent />
+      case 'success':
+        return <SuccessContent onContinue={handleContinue} />
+      case 'failed':
+        return <FailedContent onRetry={handleStartVerification} />
+      case 'pending':
+        return <PendingContent onContinue={handleContinue} />
+      default:
+        return <ExplanationContent onStart={handleStartVerification} />
+    }
+  }
+
+  return (
+    <div className="identity-verification-page">
+      <ProgressIndicator currentStep="identity" />
+      {renderContent()}
+    </div>
+  )
+}
+```
+
+## Step 3: Flow Continuation
+
+### Navigation Logic
+```typescript
+const handleContinue = () => {
+  if (profile?.isIdentityVerified) {
+    router.push('/host/onboarding/vehicle')
+  } else {
+    // Handle edge cases
+    router.push('/host/onboarding/support')
+  }
+}
+```
+
+### Route Progression
+- **Current**: `/host/onboarding/identity`
+- **Success**: `/host/onboarding/vehicle`
+- **Need Support**: `/host/onboarding/support`
+- **Skip for Now**: `/host/onboarding/vehicle` (with limitations)
+
+## Error Handling and Edge Cases
+
+### Network Errors
+- **Scenario**: API call fails due to network issues
+- **Handling**: Show retry button with clear error message
+- **UX**: "Connection issue. Please check your internet and try again."
+
+### Stripe Modal Errors
+- **Scenario**: Stripe modal fails to load or crashes
+- **Handling**: Fallback to retry mechanism with error logging
+- **UX**: "Verification modal failed to load. Please try again or contact support."
+
+### Browser Compatibility
+- **Scenario**: Older browsers may not support Stripe features
+- **Handling**: Graceful degradation with clear browser requirements
+- **UX**: "Please use a modern browser for identity verification."
+
+### Verification Timeout
+- **Scenario**: User abandons verification mid-process
+- **Handling**: Save progress, allow resumption from explanation state
+- **UX**: Clear instructions on how to resume verification
+
+## Security Considerations
+
+### Data Protection
+- **User Data**: Minimal data collection, secure transmission
+- **Stripe Integration**: All sensitive data handled by Stripe
+- **Token Security**: Client secrets are single-use and time-limited
+- **Privacy**: Clear privacy policy regarding identity verification
+
+### Compliance
+- **KYC Requirements**: Stripe handles compliance requirements
+- **Data Retention**: Follow Stripe's data retention policies
+- **Audit Trail**: Log verification attempts and outcomes
+- **User Consent**: Clear consent flow before verification starts
+
+## Performance Considerations
+
+### Loading States
+- **API Calls**: Show loading indicators during API requests
+- **Stripe Modal**: Loading state while modal initializes
+- **Document Processing**: Progress indicators for document upload
+- **Page Transitions**: Smooth transitions between states
+
+### Optimization
+- **Stripe.js Loading**: Load Stripe.js asynchronously
+- **Image Optimization**: Compress uploaded documents appropriately
+- **Caching**: Cache verification status to avoid repeated checks
+- **Bundle Splitting**: Code split verification components
+
+## Testing Strategy
+
+### Unit Tests
+- Hook functionality (`useStripeIdentity`)
+- State management logic
+- Error handling scenarios
+- Component rendering for each state
+
+### Integration Tests
+- Complete onboarding flow
+- Stripe modal integration
+- API endpoint interactions
+- Navigation between routes
+
+### E2E Tests
+- Full user journey from start to finish
+- Different verification outcomes
+- Error scenarios and recovery
+- Mobile and desktop experiences
+
+## Monitoring and Analytics
+
+### Key Metrics
+- **Conversion Rate**: Users completing verification
+- **Drop-off Points**: Where users abandon the flow
+- **Verification Success Rate**: Stripe verification outcomes
+- **Time to Complete**: Duration of verification process
+- **Retry Rate**: How often users retry verification
+
+### Error Tracking
+- **API Errors**: Failed verification requests
+- **Stripe Errors**: Modal or verification failures
+- **User Errors**: Form validation failures
+- **Browser Issues**: Compatibility problems
+
+## Accessibility Considerations
+
+### WCAG Compliance
+- **Screen Reader Support**: Proper ARIA labels and descriptions
+- **Keyboard Navigation**: Full keyboard accessibility
+- **Color Contrast**: Sufficient contrast for all text
+- **Focus Management**: Clear focus indicators
+
+### Mobile Experience
+- **Responsive Design**: Works on all screen sizes
+- **Touch Targets**: Appropriate button sizes
+- **Camera Access**: Proper mobile camera integration
+- **Orientation**: Works in both portrait and landscape
+
+## Future Enhancements
+
+### Planned Improvements
+1. **Progressive Enhancement**: Allow partial completion
+2. **Multi-language Support**: Internationalization
+3. **Advanced Analytics**: Detailed funnel analysis
+4. **A/B Testing**: Test different explanation content
+
+### Technical Debt
+1. **Error Handling**: More granular error types
+2. **State Management**: Consider more robust state solution
+3. **Testing Coverage**: Increase test coverage
+4. **Performance**: Optimize bundle size and loading
+
+## Implementation Checklist
+
+### Prerequisites
+- [ ] Stripe account configured with Identity product
+- [ ] API endpoints implemented (`/secure/user/identity-verification`)
+- [ ] Authentication system in place
+- [ ] User profile management ready
+- [ ] Routing system configured
+
+### Development Tasks
+- [ ] Create `/host/onboarding/identity` route
+- [ ] Implement state-based content components
+- [ ] Build explanation content with educational materials
+- [ ] Add comprehensive error handling and retry logic
+- [ ] Implement progress indicators and navigation
+- [ ] Add accessibility features
+- [ ] Create comprehensive testing suite
+
+### Content Requirements
+- [ ] Write clear explanation content
+- [ ] Create privacy and security messaging
+- [ ] Develop error messages and recovery guidance
+- [ ] Design success and failure state content
+- [ ] Prepare support contact information
+
+### Deployment Requirements
+- [ ] Environment variables configured
+- [ ] Stripe webhooks set up (if needed)
+- [ ] Monitoring and logging in place
+- [ ] Error tracking configured
+- [ ] Analytics implementation
+- [ ] Performance monitoring
+
+This documentation serves as a comprehensive guide for implementing the enhanced user onboarding flow with a dedicated Stripe identity verification route, ensuring optimal user experience, technical architecture, and compliance requirements.

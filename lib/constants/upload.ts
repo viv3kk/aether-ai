@@ -1,0 +1,32 @@
+// lib/constants/upload.ts
+export const UPLOAD_ENUM = {
+  VEHICLE_IMAGE: 'VEHICLE_IMAGE',
+  TEMPLATE_ATTACHMENT: 'TEMPLATE_ATTACHMENT',
+  DOCUMENT_ATTACHMENT: 'DOCUMENT_ATTACHMENT',
+  PROFILE_IMAGE: 'PROFILE_IMAGE',
+  INSURANCE_DOCUMENT: 'INSURANCE_DOCUMENT',
+  LICENSE_DOCUMENT: 'LICENSE_DOCUMENT'
+} as const
+
+export type UploadFileType = typeof UPLOAD_ENUM[keyof typeof UPLOAD_ENUM]
+
+export const UPLOAD_CONFIG = {
+  MAX_FILE_SIZE: 5 * 1024 * 1024, // 5MB
+  MAX_IMAGE_SIZE: 10 * 1024 * 1024, // 10MB
+  SUPPORTED_IMAGE_TYPES: ['.jpg', '.jpeg', '.png', '.gif', '.webp'],
+  SUPPORTED_DOCUMENT_TYPES: ['.pdf', '.doc', '.docx', '.txt'],
+  UPLOAD_TIMEOUT: 30000, // 30 seconds
+} as const
+
+export const FILE_TYPE_MAPPING = {
+  [UPLOAD_ENUM.VEHICLE_IMAGE]: {
+    maxSize: UPLOAD_CONFIG.MAX_IMAGE_SIZE,
+    allowedTypes: UPLOAD_CONFIG.SUPPORTED_IMAGE_TYPES,
+    maxFiles: 5
+  },
+  [UPLOAD_ENUM.TEMPLATE_ATTACHMENT]: {
+    maxSize: UPLOAD_CONFIG.MAX_FILE_SIZE,
+    allowedTypes: [...UPLOAD_CONFIG.SUPPORTED_DOCUMENT_TYPES, ...UPLOAD_CONFIG.SUPPORTED_IMAGE_TYPES],
+    maxFiles: 10
+  }
+} as const 
